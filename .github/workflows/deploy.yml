@@ -1,0 +1,94 @@
+name: Deploy Google Docs Web App
+run-name: Deploy Google Docs Web App from ${{ github.sha }}
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-web-app-deployment
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require main
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Select main when dispatching this workflow."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Run renderer tests
+        run: node --test test/pilot.test.cjs
+
+  deploy:
+    name: Publish Apps Script version
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: docs-web-app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install clasp
+        run: npm install --global @google/clasp@3.4.1
+
+      - name: Update the existing web app deployment
+        shell: bash
+        env:
+          CLASP_CREDENTIALS: ${{ secrets.CLASP_CREDENTIALS }}
+          SCRIPT_ID: ${{ secrets.DOCS_WEB_APP_SCRIPT_ID }}
+          DEPLOYMENT_ID: ${{ secrets.DOCS_WEB_APP_DEPLOYMENT_ID }}
+        run: |
+          : "${CLASP_CREDENTIALS:?Set the CLASP_CREDENTIALS environment secret}"
+          : "${SCRIPT_ID:?Set the DOCS_WEB_APP_SCRIPT_ID environment secret}"
+          : "${DEPLOYMENT_ID:?Set the DOCS_WEB_APP_DEPLOYMENT_ID environment secret}"
+          umask 077
+          auth_file=$(mktemp "$RUNNER_TEMP/docs-web-app-clasp.XXXXXX")
+          trap 'rm -f -- "$auth_file" .clasp.json' EXIT
+          printf '%s' "$CLASP_CREDENTIALS" > "$auth_file"
+          unset CLASP_CREDENTIALS
+          jq -n --arg id "$SCRIPT_ID" '{scriptId: $id, rootDir: "."}' > .clasp.json
+
+          # Confirm the target is a versioned deployment of this project before pushing.
+          deployments=$(clasp --auth "$auth_file" --json list-deployments)
+          previous=$(jq -er --arg id "$DEPLOYMENT_ID" '
+            .[] | select(.deploymentId == $id) |
+            .versionNumber | select(type == "number" and . >= 1 and . == floor)
+          ' <<< "$deployments")
+
+          description="Google Docs Web App $GITHUB_SHA (GitHub run $GITHUB_RUN_ID)"
+          clasp --auth "$auth_file" push --force
+          result=$(clasp --auth "$auth_file" --json create-version "$description")
+          version=$(jq -er '.versionNumber | select(type == "number" and . >= 1 and . == floor)' <<< "$result")
+          updated=$(clasp --auth "$auth_file" --json update-deployment "$DEPLOYMENT_ID" \
+            --versionNumber "$version" --description "$description")
+          jq -e --arg id "$DEPLOYMENT_ID" --argjson version "$version" '
+            .deploymentId == $id and .versionNumber == $version
+          ' <<< "$updated" > /dev/null
+
+          {
+            echo "### Google Docs Web App release"
+            printf -- '- Commit: `%s`\n- Previous version: `%s`\n- Deployed version: `%s`\n' \
+              "$GITHUB_SHA" "$previous" "$version"
+          } >> "$GITHUB_STEP_SUMMARY"
