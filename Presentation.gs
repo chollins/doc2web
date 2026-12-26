@@ -15,7 +15,8 @@ function renderPage_(view) {
     '<header class="site-header"><div class="frame masthead"><a href="' + escape(view.home) +
     '">' + escape(view.title) + '</a></div></header>' +
     '<div class="frame layout"><aside class="sidebar">' +
-    '<button class="pages-toggle" type="button" aria-expanded="true" aria-controls="page-nav">Pages</button>' +
+    '<button class="pages-toggle" type="button" aria-expanded="true" aria-controls="page-nav">' +
+    '<span>Pages</span><span class="current-page">' + escape(view.tab.title) + '</span></button>' +
     '<nav id="page-nav" aria-label="Pages"><h2>Pages</h2>' +
     renderTabs_(view.tabs, view.tab.id, view.tabLink) + '</nav></aside>' +
     '<main class="article" id="main" tabindex="-1"' +
