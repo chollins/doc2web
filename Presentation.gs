@@ -4,6 +4,10 @@ function escapeHtml_(value) {
   })[char]);
 }
 
+function renderTheme_(declarations) {
+  return declarations?.length ? ' style="' + escapeHtml_(declarations.join(';')) + '"' : '';
+}
+
 function renderPage_(view) {
   const escape = escapeHtml_;
   if (view.error) {
@@ -11,6 +15,7 @@ function renderPage_(view) {
       '</p>' + (view.home ? '<a href="' + escape(view.home) + '">Open the first page</a>' : '') + '</main>';
   }
 
+  const settings = view.settings;
   return '<a class="skip" href="#main" target="_self">Skip to content</a>' +
     '<header class="site-header"><div class="frame masthead"><a href="' + escape(view.home) +
     '">' + escape(view.title) + '</a></div></header>' +
@@ -18,11 +23,25 @@ function renderPage_(view) {
     '<button class="pages-toggle" type="button" aria-expanded="true" aria-controls="page-nav">' +
     '<span>Pages</span><span class="current-page">' + escape(view.tab.title) + '</span></button>' +
     '<nav id="page-nav" aria-label="Pages"><h2>Pages</h2>' +
-    renderTabs_(view.tabs, view.tab.id, view.tabLink) + '</nav></aside>' +
+    renderExternalLinks_(settings.above) + renderTabs_(view.tabs, view.tab.id, view.tabLink) +
+    renderExternalLinks_(settings.below) + '</nav></aside>' +
     '<main class="article" id="main" tabindex="-1"' +
     (view.section ? ' data-section="section-' + escape(view.section) + '"' : '') + '>' +
+    renderSharedContent_(settings.header, 'shared-header') +
     (view.pageHeading ? '<h1>' + escape(view.pageHeading) + '</h1>' : '') +
-    renderArticle_(view.blocks, view.outline) + '</main></div>';
+    renderArticle_(view.blocks, view.outline) +
+    renderSharedContent_(settings.footer, 'shared-footer') + '</main></div>';
+}
+
+function renderExternalLinks_(links) {
+  if (!links.length) return '';
+  return '<ul class="external-links">' + links.map(link =>
+    '<li><a href="' + escapeHtml_(link.href) + '">' + escapeHtml_(link.name) + '</a></li>'
+  ).join('') + '</ul>';
+}
+
+function renderSharedContent_(blocks, className) {
+  return blocks.length ? '<div class="' + className + '">' + blocks.map(renderBlock_).join('') + '</div>' : '';
 }
 
 function renderTabs_(tabs, current, tabLink) {

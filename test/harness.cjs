@@ -36,7 +36,8 @@ function buildHarness({ doc = documentFixture(), base = 'https://example.test/ex
         const template = fs.readFileSync(path.join(__dirname, '..', name + '.html'), 'utf8');
         return { evaluate() {
           const output = {
-            html: template.replace('<?!= view ?>', () => this.view),
+            html: template.replace('<?!= theme ?>', () => this.theme)
+              .replace('<?!= view ?>', () => this.view),
             setTitle(title) { this.title = title; return this; },
             addMetaTag(name, value) {
               this.html = this.html.replace('<head>', '<head><meta name="' + name +
@@ -49,7 +50,7 @@ function buildHarness({ doc = documentFixture(), base = 'https://example.test/ex
       }
     }
   });
-  for (const file of ['WebApp.gs', 'Document.gs', 'Presentation.gs']) {
+  for (const file of ['WebApp.gs', 'Document.gs', 'Settings.gs', 'Presentation.gs']) {
     const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
     vm.runInContext(source, context, { filename: file });
   }

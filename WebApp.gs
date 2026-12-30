@@ -13,6 +13,7 @@ function doGet(event) {
   }
 
   const template = HtmlService.createTemplateFromFile('Index');
+  template.theme = renderTheme_(view.settings?.theme);
   template.view = renderPage_(view);
   return template.evaluate()
     .setTitle(view.error ? view.title : view.tab.title + ' | ' + view.title)

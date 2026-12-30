@@ -1,16 +1,18 @@
 <!doctype html>
-<html lang="en">
+<html lang="en"<?!= theme ?>>
 <head>
   <base target="_top">
   <style>
     :root {
       color-scheme: light;
       --header: #11253d;
+      --header-text: #fff;
       --page: #f0f2f5;
       --panel: #fff;
       --ink: #172536;
       --muted: #4b5664;
       --action: #143863;
+      --action-text: #fff;
       --soft: #e7edf3;
       --selected: #d6e1ee;
       --selected-ink: #17314f;
@@ -23,7 +25,8 @@
       --control-radius: .5625rem;
       --panel-padding: 1.125rem;
       --gap: .75rem;
-      font: 100%/1.5 system-ui, sans-serif;
+      --site-font: system-ui, sans-serif;
+      font: 100%/1.5 var(--site-font);
       color: var(--ink);
       background: var(--page);
     }
@@ -59,13 +62,13 @@
       min-height: 2.75rem;
       min-width: 0;
       padding-block: .375rem;
-      color: var(--panel);
+      color: var(--header-text);
       font-weight: 650;
       text-decoration: none;
       overflow-wrap: anywhere;
     }
     .masthead a:hover { text-decoration: underline; }
-    .masthead a:focus-visible { outline-color: var(--panel); }
+    .masthead a:focus-visible { outline-color: var(--header-text); }
     .layout {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
@@ -82,6 +85,7 @@
       overflow-wrap: anywhere;
     }
     .sidebar ul, .outline ul { list-style: none; padding-left: 0; margin: 0; }
+    .sidebar nav > ul + ul { margin-top: var(--gap); padding-top: var(--gap); border-top: 1px solid var(--divider); }
     .sidebar li + li { margin-top: .375rem; }
     .sidebar ul ul {
       margin: .375rem 0 0 .5rem;
@@ -156,11 +160,16 @@
       padding: .5rem .75rem;
       border-radius: var(--control-radius);
       background: var(--action);
-      color: var(--panel);
+      color: var(--action-text);
       font-weight: 650;
     }
     .article > :first-child, .message > :first-child { margin-top: 0; }
     .article > :last-child, .message > :last-child { margin-bottom: 0; }
+    .shared-header, .shared-footer { display: flow-root; }
+    .shared-header { border-bottom: 1px solid var(--divider); margin-bottom: 1.25rem; padding-bottom: 1rem; }
+    .shared-footer { border-top: 1px solid var(--divider); margin-top: 1.5rem; padding-top: 1rem; }
+    .shared-header + h1, .shared-header > :first-child, .shared-footer > :first-child { margin-top: 0; }
+    .shared-header > :last-child, .shared-footer > :last-child { margin-bottom: 0; }
     h1, h2, h3, h4, h5, h6 {
       line-height: 1.2;
       margin: 1.5em 0 .5em;
