@@ -1,6 +1,8 @@
 function buildPage_(doc, src, requestedTab, section, tabLink, loadImage) {
   const tabsById = new Map();
-  const tabs = readTabs_(doc.tabs, tabsById);
+  const sourceTabs = doc.tabs || [];
+  const settingsTab = sourceTabs.find(isSettingsTab_);
+  const tabs = readTabs_(sourceTabs.filter(tab => !isSettingsTab_(tab)), tabsById);
   if (!tabs.length) return errorPage_('Document unavailable', 'This document has no readable tabs.');
   const selected = requestedTab ? tabsById.get(requestedTab) : tabs[0];
   if (!selected) {
@@ -11,14 +13,16 @@ function buildPage_(doc, src, requestedTab, section, tabLink, loadImage) {
   const blocks = readBlocks_(selected.content.body?.content, context);
   const firstHeading = context.headings[0];
   const outline = firstHeading?.level === 1 ? context.headings.slice(1) : context.headings;
+  const settings = readSettings_(settingsTab, context);
   return {
-    title: doc.title || 'Published document',
+    title: settings.title || doc.title || 'Published document',
     home: tabLink(),
     tabs,
     tab: selected,
     pageHeading: firstHeading?.level === 1 ? null : selected.title,
     outline,
     blocks,
+    settings,
     section: section && context.headings.some(heading => heading.id === section) ? section : null,
     tabLink
   };
@@ -60,8 +64,9 @@ function readBlocks_(items, context, inTable = false) {
       const style = paragraph.paragraphStyle;
       const level = Number(/^HEADING_([1-6])$/.exec(style?.namedStyleType)?.[1]);
       if (!inTable && level) {
-        const id = SECTION_ID.test(style.headingId || '') ?
+        const localId = SECTION_ID.test(style.headingId || '') ?
           style.headingId : 'auto-heading-' + ++context.headingCount;
+        const id = (context.headingPrefix || '') + localId;
         const text = runs.map(run => run.text || run.alt || '').join('').trim();
         const heading = { id, level, text };
         context.headings.push(heading);

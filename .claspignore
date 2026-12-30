@@ -2,5 +2,6 @@
 !appsscript.json
 !WebApp.gs
 !Document.gs
+!Settings.gs
 !Presentation.gs
 !Index.html

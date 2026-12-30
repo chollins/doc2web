@@ -70,4 +70,37 @@ function documentFixture() {
   };
 }
 
-module.exports = { documentFixture, pixel };
+function documentWithSettings() {
+  const doc = documentFixture();
+  const table = rows => ({ table: { tableRows: rows.map(values => ({ tableCells: values.map(value => cell(value)) })) } });
+  doc.tabs.unshift({
+    tabProperties: { tabId: 't.settings', title: 'Site settings' },
+    childTabs: [{ tabProperties: { tabId: 't.notes', title: 'Editorial notes' } }],
+    documentTab: { body: { content: [
+      heading('Design', 1),
+      table([
+        ['Setting', 'Value'], ['Site title', 'Volunteer Guide & Resources'], ['Header color', '#ECB30F'],
+        ['Panel color', '#123456;display:none'], ['Font', 'serif'], ['Unsupported setting', 'ignored']
+      ]),
+      heading('External links', 1),
+      table([
+        ['Label', 'URL', 'Placement'],
+        ['Event website', 'https://example.org/?a=1&b=2', 'above'],
+        ['Contact', [text('Email us', { link: { url: 'mailto:event@example.org' } })], 'below'],
+        ['Directions', 'https://example.org/directions'],
+        ['Bad URL', 'javascript:unsafe()', 'above'],
+        ['Bad placement', 'https://example.org/', 'sideways']
+      ]),
+      heading('Custom header', 1),
+      paragraph([text('Welcome, volunteers', { bold: true })]),
+      heading('Shared note', 2, 'h.details'),
+      heading('Custom footer', 1),
+      paragraph('Thanks for volunteering.'),
+      heading('Editorial notes', 1),
+      paragraph('A note that belongs in the source document only.')
+    ] } }
+  });
+  return doc;
+}
+
+module.exports = { documentFixture, documentWithSettings, pixel };
