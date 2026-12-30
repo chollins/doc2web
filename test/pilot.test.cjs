@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { randomBytes } = require('node:crypto');
 const test = require('node:test');
 const { documentFixture, documentWithSettings } = require('./fixture.cjs');
 const { buildHarness } = require('./harness.cjs');
@@ -58,13 +59,14 @@ test('applies approved settings on every page and keeps the settings tab and its
   assert.equal(app.render({ src: ['fixture'], tab: ['t.notes'] }).title, 'Page unavailable');
 });
 
-test('ignores invalid font and color settings and reads edits on refresh', () => {
+test('ignores invalid font and color settings and reads edits after cache expiry', () => {
   const doc = documentWithSettings();
   const app = buildHarness({ doc });
   assert.match(app.render({ src: ['fixture'] }).html, /--site-font:Georgia, serif/);
   const styleRows = doc.tabs[0].documentTab.body.content[1].table.tableRows;
   styleRows[2].tableCells[1].content[0].paragraph.elements[0].textRun.content = '#fff" onload="unsafe()';
   styleRows[4].tableCells[1].content[0].paragraph.elements[0].textRun.content = 'serif;color:transparent';
+  app.advanceTime(60);
   const { html } = app.render({ src: ['fixture'] });
   assert.match(html, /<html lang="en">/);
   assert.doesNotMatch(html, /onload=|color:transparent/);
@@ -83,12 +85,72 @@ test('renders a deep-linked nested tab and embeds authorized images without expo
   assert.equal(app.render({ src: ['fixture'], tab: ['t.unknown'] }).title, 'Page unavailable');
 });
 
-test('reads new source content on each request', () => {
+test('shares the default 60-second cache across tabs and refreshes after expiry', () => {
   const doc = documentFixture();
   const app = buildHarness({ doc });
   app.render({ src: ['fixture'] });
   doc.title = 'Updated title';
+  app.advanceTime(59);
+  assert.equal(app.render({ src: ['fixture'], tab: ['t.child'] }).title, 'Child page | Publishing fixture');
+  assert.deepEqual(app.reads, ['fixture']);
+  app.advanceTime(1);
   assert.equal(app.render({ src: ['fixture'] }).title, 'Overview | Updated title');
+  assert.deepEqual(app.reads, ['fixture', 'fixture']);
+});
+
+test('uses the configured TTL and checks source approval even on a cache hit', () => {
+  const properties = { PUBLISHED_DOC_IDS: 'fixture approved-sample', DOC_CACHE_TTL_SECONDS: '300' };
+  const app = buildHarness({ properties });
+  app.render({ src: ['fixture'] });
+  app.render({ src: ['approved-sample'] });
+  app.advanceTime(299);
+  app.render({ src: ['fixture'] });
+  assert.deepEqual(app.reads, ['fixture', 'approved-sample']);
+  app.advanceTime(1);
+  app.render({ src: ['fixture'] });
+  properties.PUBLISHED_DOC_IDS = 'approved-sample';
+  assert.equal(app.render({ src: ['fixture'] }).title, 'Page unavailable');
+  assert.deepEqual(app.reads, ['fixture', 'approved-sample', 'fixture']);
+});
+
+test('applies TTL changes on the next request and bypasses the cache when set to zero', () => {
+  const properties = { PUBLISHED_DOC_IDS: 'fixture', DOC_CACHE_TTL_SECONDS: '600' };
+  const app = buildHarness({ properties });
+  app.render({ src: ['fixture'] });
+  app.advanceTime(599);
+  app.render({ src: ['fixture'] });
+  assert.deepEqual(app.reads, ['fixture']);
+  properties.DOC_CACHE_TTL_SECONDS = '60';
+  app.render({ src: ['fixture'] });
+  app.render({ src: ['fixture'] });
+  assert.deepEqual(app.reads, ['fixture', 'fixture']);
+  properties.DOC_CACHE_TTL_SECONDS = '0';
+  app.render({ src: ['fixture'] });
+  app.render({ src: ['fixture'] });
+  assert.equal(app.cacheEntries.size, 2);
+  assert.deepEqual(app.reads, ['fixture', 'fixture', 'fixture', 'fixture']);
+});
+
+test('uses the default TTL for invalid settings and recovers an unreadable cache entry', () => {
+  const properties = { PUBLISHED_DOC_IDS: 'fixture', DOC_CACHE_TTL_SECONDS: '601' };
+  const app = buildHarness({ properties });
+  app.render({ src: ['fixture'] });
+  const entry = [...app.cacheEntries.values()][0];
+  assert.equal(entry.expires, 60);
+  entry.value = 'invalid';
+  assert.equal(app.render({ src: ['fixture'] }).title, 'Overview | Publishing fixture');
+  app.render({ src: ['fixture'] });
+  assert.deepEqual(app.reads, ['fixture', 'fixture']);
+});
+
+test('renders an oversized document without caching its payload', () => {
+  const doc = documentFixture();
+  const paragraph = doc.tabs[0].documentTab.body.content[1].paragraph;
+  paragraph.elements[0].textRun.content = randomBytes(110000).toString('base64');
+  const app = buildHarness({ doc });
+  assert.equal(app.render({ src: ['fixture'] }).title, 'Overview | Publishing fixture');
+  assert.equal(app.cacheEntries.size, 0);
+  app.render({ src: ['fixture'] });
   assert.deepEqual(app.reads, ['fixture', 'fixture']);
 });
 

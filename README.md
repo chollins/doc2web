@@ -1,19 +1,19 @@
 # Google Docs Web App
 
-A standalone Google Apps Script web app that publishes approved Google Docs as responsive websites. Each content tab has its own URL. The web app reads the current document on each page request.
+A standalone Google Apps Script web app that publishes approved Google Docs as responsive websites. Each content tab has its own URL. The web app shares a short-lived document cache across page requests.
 
 ## Set up the pilot
 
 1. Create a standalone project at [script.google.com](https://script.google.com/) using the Google account intended to deploy the app. Add `WebApp.gs`, `Document.gs`, `Settings.gs`, and `Presentation.gs` as script files and `Index.html` as an HTML file. In **Project Settings**, enable **Show “appsscript.json” manifest file in editor**, then copy in the included manifest. For a standard Google Cloud project, also enable the Google Docs API in that Cloud project.
 2. Under **Project Settings → Script properties**, add `PUBLISHED_DOC_IDS`. Set it to a comma-separated or whitespace-separated list of approved Google Doc IDs. Copy the source ID from the Google Docs URL between `/d/` and `/edit`. The deploying account must be able to read each source. The pilot source is expected to use **Anyone with the link → Viewer** in Google Drive.
 3. Choose **Deploy → New deployment → Web app**. Set **Execute as** to **Me** and **Who has access** to **Anyone** if your organization offers that setting. Authorize the displayed Docs read and external request scopes. Share the resulting URL using `/exec?src=DOC_ID`. Open it in a signed-out browser to confirm anonymous access.
-4. Follow a tab link and reload it directly. Try an ID outside the approved list and verify that the app displays **Page unavailable**. When an editor updates a document, reload the web page to see the change.
+4. Follow a tab link and reload it directly. Try an ID outside the approved list and verify that the app displays **Page unavailable**. When an editor updates a document, reload the web page after the cache expires to see the change.
 
 The URL’s optional `tab` parameter holds a Google Docs tab ID. Without it, the first content tab opens. The app also generates `section` links for cross-tab heading references.
 
 ## Customize a site in Google Docs
 
-Add one top-level tab named **Site settings**. The app reads its settings on refresh and omits the tab and its nested tabs from the website. It uses the first matching tab if there are duplicates. The tab follows the source Doc’s Google Drive permissions, so keep credentials and other private configuration elsewhere.
+Add one top-level tab named **Site settings**. Changes appear on refresh after the document cache expires. The app omits the tab and its nested tabs from the website and uses the first matching tab if there are duplicates. The tab follows the source Doc’s Google Drive permissions, so keep credentials and other private configuration elsewhere.
 
 Create any of these sections using the **Heading 1** style. Leave out sections you do not need.
 
@@ -78,6 +78,14 @@ Document editors maintain the website content in Google Docs. The Apps Script pr
 Approval publishes all readable content tabs in the source and any shared header or footer to the web app’s audience. Anyone who has the web app link can view an approved source in an anonymous deployment. For restricted Drive sources, grant the deployer read access and approve publication separately.
 
 Use Docs heading styles for navigation, native lists for list structure, table header rows for column labels, and descriptive alternate text for images. Wide tables scroll within the page. The renderer retains inline and positioned raster images when Google makes the image bytes available and the image fits the app’s limits. Positioned images appear with their anchoring paragraph. The site uses its own layout and typography. Docs pagination, drawings, and comments are outside the pilot.
+
+## Configure the document cache
+
+In **Project Settings → Script properties**, set `DOC_CACHE_TTL_SECONDS` to a whole number from `0` to `600`. Set it to `0` for immediate edits or troubleshooting. An unset or invalid value uses the recommended default of `60` seconds. Use `300` or `600` when the site can tolerate five or ten minutes of stale content. Changing the property takes effect without a redeployment.
+
+All tab views and visitors for the same approved source share a cached Docs API response. Content and settings edits appear after the cache expires. The publishing allowlist is checked on every request, including cache hits. Remove a document from `PUBLISHED_DOC_IDS` to stop serving it immediately. Changing only its Drive permissions can take until the cache expires to affect the rendered content.
+
+Apps Script may evict cached entries early. Documents that exceed the cache entry size limit are read live. Image downloads are separate from the cached Docs API response.
 
 ## Verify locally
 

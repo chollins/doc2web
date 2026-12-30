@@ -2,18 +2,34 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { gzipSync, gunzipSync } = require('node:zlib');
 const { documentFixture, pixel } = require('./fixture.cjs');
 
-function buildHarness({ doc = documentFixture(), base = 'https://example.test/exec' } = {}) {
+function buildHarness({ doc = documentFixture(), base = 'https://example.test/exec',
+  properties = { PUBLISHED_DOC_IDS: 'fixture, approved-sample' } } = {}) {
   const reads = [];
   const downloads = [];
+  const cacheEntries = new Map();
+  let now = 0;
+  const newBlob = data => ({
+    getBytes: () => Buffer.from(data),
+    getDataAsString: () => Buffer.from(data).toString('utf8')
+  });
   const context = vm.createContext({
     console,
     PropertiesService: {
-      getScriptProperties: () => ({ getProperty(key) {
-        assert.equal(key, 'PUBLISHED_DOC_IDS');
-        return 'fixture, approved-sample';
-      } })
+      getScriptProperties: () => ({ getProperty: key => properties[key] ?? null })
+    },
+    CacheService: {
+      getScriptCache: () => ({
+        get(key) {
+          const item = cacheEntries.get(key);
+          return item?.expires > now ? item.value : null;
+        },
+        put(key, value, seconds) {
+          cacheEntries.set(key, { value, expires: now + seconds });
+        }
+      })
     },
     Docs: { Documents: { get(id, options) {
       reads.push(id);
@@ -30,7 +46,13 @@ function buildHarness({ doc = documentFixture(), base = 'https://example.test/ex
         getContentType: () => 'image/png', getBytes: () => Buffer.from(pixel, 'base64')
       }) };
     } },
-    Utilities: { base64Encode: bytes => Buffer.from(bytes).toString('base64') },
+    Utilities: {
+      newBlob,
+      base64Encode: bytes => Buffer.from(bytes).toString('base64'),
+      base64Decode: value => Buffer.from(value, 'base64'),
+      gzip: blob => newBlob(gzipSync(blob.getBytes())),
+      ungzip: blob => newBlob(gunzipSync(blob.getBytes()))
+    },
     HtmlService: {
       createTemplateFromFile(name) {
         const template = fs.readFileSync(path.join(__dirname, '..', name + '.html'), 'utf8');
@@ -56,7 +78,8 @@ function buildHarness({ doc = documentFixture(), base = 'https://example.test/ex
   }
 
   return {
-    reads, downloads,
+    reads, downloads, cacheEntries,
+    advanceTime: seconds => { now += seconds; },
     render: (params = {}) => context.doGet({ parameters: params }),
     loadImage: uri => context.createImageLoader_()(uri)
   };
